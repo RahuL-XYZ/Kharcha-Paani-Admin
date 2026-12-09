@@ -19,7 +19,7 @@ The existing React `.env.local` supplies the six `VITE_FIREBASE_*` values listed
 dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test
-flutter build web --release --no-web-resources-cdn --dart-define-from-file=../.env.local
+flutter build web --release --web-content-hash --dart-define-from-file=../.env.local
 ```
 
 Browser integration tests require Node 24, a supported JDK for the Firebase emulator, and Chromium. Build the isolated bundle and install Playwright in this directory:
@@ -36,7 +36,7 @@ From the repository root, run:
 firebase emulators:exec --only auth,firestore --project demo-kharcha-paani --config firebase.flutter-emulators.json "npm --prefix kharcha_paani_admin_flutter/tool test"
 ```
 
-Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if using an installed Chrome or Chromium binary. The test suite uses synthetic records, localhost emulators, and the repository’s Firestore rules. FlutterFire restores the loopback Auth emulator before the saved session in debug builds. Firebase Hosting uses the JavaScript release build. Fonts and CanvasKit are served with the application, while FlutterFire loads Firebase’s web SDK resources.
+Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if using an installed Chrome or Chromium binary. The test suite uses synthetic records, localhost emulators, and the repository’s Firestore rules. FlutterFire restores the loopback Auth emulator before the saved session in debug builds. Firebase Hosting serves the JavaScript release build and versioned fonts. Chrome loads the Flutter renderer and Firebase web SDK assets from Google’s CDN.
 
 ## Migration documentation
 

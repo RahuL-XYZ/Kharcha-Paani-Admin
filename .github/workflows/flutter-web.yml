@@ -48,7 +48,7 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
-      - run: flutter build web --release --no-web-resources-cdn
+      - run: flutter build web --release --web-content-hash
       - run: flutter build web --debug --no-web-resources-cdn --dart-define=FIREBASE_EMULATORS=true --output=.dart_tool/emulator-web
       - run: npm ci --prefix tool
       - run: npx --prefix tool playwright-core install --with-deps chromium
@@ -107,7 +107,7 @@ jobs:
           if (config.VITE_FIREBASE_PROJECT_ID !== 'kharchapaani-890b8') throw new Error('Unexpected Firebase project');
           writeFileSync('.dart_tool/preview-config.json', JSON.stringify(config));
           NODE
-          flutter build web --release --no-web-resources-cdn --dart-define-from-file=.dart_tool/preview-config.json
+          flutter build web --release --web-content-hash --dart-define-from-file=.dart_tool/preview-config.json
       - run: npm ci --prefix tool
       - run: npx --prefix tool playwright-core install --with-deps chromium
       - uses: google-github-actions/auth@v3

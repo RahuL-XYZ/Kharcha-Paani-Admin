@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +17,11 @@ void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   if (useEmulators) binding.ensureSemantics();
   usePathUrlStrategy();
-  runApp(_Bootstrap(firebase: initializeFirebase()));
+  runApp(
+    _Bootstrap(
+      firebase: initializeFirebase().timeout(const Duration(seconds: 35)),
+    ),
+  );
 }
 
 class _Bootstrap extends StatelessWidget {
@@ -45,11 +51,12 @@ class _Bootstrap extends StatelessWidget {
           child: snapshot.hasError
               ? StatusMessage(
                   title: 'Could Not Connect to Firebase',
-                  message: portalError(
-                    snapshot.error!,
-                    fallback:
-                        'Check the Firebase web configuration and reload.',
-                  ),
+                  message: snapshot.error is TimeoutException
+                      ? 'Firebase is taking too long to respond. Check your connection and reload.'
+                      : portalError(
+                          snapshot.error!,
+                          fallback: 'Check the Firebase web configuration and reload.',
+                        ),
                 )
               : const StatusMessage(
                   title: 'Starting Kharcha Paani…',

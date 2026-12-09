@@ -1,6 +1,6 @@
 # Firebase Hosting deployment
 
-The root Firebase config publishes the React `dist` directory. Flutter’s separate [firebase.json](firebase.json) publishes `build/web`, with SPA rewrites for direct routes, revalidation for files whose URLs can be reused between releases, and standard security headers.
+The root Firebase config publishes the React `dist` directory. Flutter’s separate [firebase.json](firebase.json) publishes `build/web`, with SPA rewrites for direct routes, revalidation for index and bootstrap files, and immutable caching for content-hashed app files. Missing compiled assets return a 404. The renderer downloads in parallel from Flutter’s CDN. [Flutter Web cache guidance](https://docs.flutter.dev/platform-integration/web/faq#how-do-i-configure-my-cache-headers)
 
 ## Deploy to the preview channel
 
@@ -8,7 +8,7 @@ From this directory, build with the existing Firebase web application settings a
 
 ```sh
 flutter pub get --enforce-lockfile
-flutter build web --release --no-web-resources-cdn --dart-define-from-file=../.env.local
+flutter build web --release --web-content-hash --dart-define-from-file=../.env.local
 firebase hosting:channel:deploy flutter-migration --expires 7d --project kharchapaani-890b8 --config firebase.json --no-authorized-domains
 ```
 

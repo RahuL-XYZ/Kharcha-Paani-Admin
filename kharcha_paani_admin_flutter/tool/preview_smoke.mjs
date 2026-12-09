@@ -12,13 +12,25 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const target = '/expenses/preview-smoke?householdId=preview-smoke';
+  await page.route('**/flutter_bootstrap.js', route => route.abort(), { times: 1 });
   const response = await page.goto(new URL(target, preview).href, {
     waitUntil: 'domcontentloaded',
     timeout: 45000,
   });
   assert.equal(response.status(), 200);
+  const reload = page.getByRole('button', { name: 'Reload preview' });
+  await reload.waitFor();
+  assert.match(await page.locator('#startup-message').textContent(), /could not load/i);
+  const entrypoint = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.origin === preview.origin && /^\/main\.dart\.[a-f0-9]{8}\.js$/.test(url.pathname);
+  }, { timeout: 90000 });
+  await reload.click();
+  const responseHeaders = (await entrypoint).headers();
+  assert.match(responseHeaders['cache-control'], /immutable/);
   await page.waitForURL(url => url.pathname === '/login', { waitUntil: 'commit', timeout: 90000 });
   assert.equal(new URL(page.url()).searchParams.get('next'), target);
+  await page.locator('#portal-startup').waitFor({ state: 'detached' });
 
   const enableAccessibility = page.locator('flt-semantics-placeholder');
   await enableAccessibility.waitFor({ state: 'attached' });
