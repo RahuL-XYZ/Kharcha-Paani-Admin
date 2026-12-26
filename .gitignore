@@ -28,3 +28,6 @@ service-account*.json
 *.sln
 *.sw?
 .firebase
+
+# Antigravity configuration
+.agent/

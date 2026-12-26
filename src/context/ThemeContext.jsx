@@ -1,45 +1,35 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-
-const ThemeContext = createContext(null);
+import { useLayoutEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ThemeContext } from './useTheme';
 
 export function ThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => {
+  const [theme, updateTheme] = useState(() => {
     const saved = localStorage.getItem('kp_admin_theme');
-    if (saved) return saved;
+    if (saved === 'dark' || saved === 'light') return saved;
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
-
   const isDark = theme === 'dark';
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
     localStorage.setItem('kp_admin_theme', theme);
-  }, [theme]);
+  }, [isDark, theme]);
 
-  const toggleTheme = () => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
-
-  const setTheme = (newTheme) => {
-    setThemeState(newTheme);
-  };
+  function setTheme(next) {
+    if (theme === next) return;
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      updateTheme(next);
+      return;
+    }
+    document.startViewTransition(() => flushSync(() => updateTheme(next)));
+  }
 
   return (
-    <ThemeContext.Provider value={{ theme, isDark, toggleTheme, setTheme }}>
+    <ThemeContext.Provider value={{
+      theme, isDark, setTheme,
+      toggleTheme: () => setTheme(isDark ? 'light' : 'dark'),
+    }}>
       {children}
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext);
-  if (!context) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-  return context;
 }

@@ -1,102 +1,77 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import {
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-} from 'firebase/auth';
+import { useEffect, useRef, useState } from 'react';
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../../lib/firebase';
+import { AuthContext } from './useAuth';
 
-const AuthContext = createContext(null);
+const signedOut = { user: null, claims: null, isAdmin: false };
+
+async function getSession(user) {
+  const { claims } = await user.getIdTokenResult(true);
+  return { user, claims, isAdmin: Boolean(claims?.admin) };
+}
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [claims, setClaims] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState(signedOut);
+  const [loading, setLoading] = useState(isFirebaseConfigured);
   const [authError, setAuthError] = useState(null);
+  const observerVersion = useRef(0);
 
   useEffect(() => {
-    if (!isFirebaseConfigured) {
-      // In dev mode when Firebase env vars are not set yet, don't hang indefinitely
-      setLoading(false);
-      return;
-    }
+    if (!isFirebaseConfigured) return;
 
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setLoading(true);
-      if (currentUser) {
-        try {
-          // Force refresh token to get latest custom claims
-          const idTokenResult = await currentUser.getIdTokenResult(true);
-          const hasAdminClaim = Boolean(idTokenResult.claims?.admin);
-
-          setUser(currentUser);
-          setClaims(idTokenResult.claims);
-          setIsAdmin(hasAdminClaim);
-        } catch (error) {
-          console.error('Error fetching admin claims:', error);
-          setUser(currentUser);
-          setIsAdmin(false);
-        }
-      } else {
-        setUser(null);
-        setClaims(null);
-        setIsAdmin(false);
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const version = ++observerVersion.current;
+      if (!user) {
+        setSession(signedOut);
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+
+      setLoading(true);
+      let result;
+      try {
+        result = await getSession(user);
+      } catch {
+        result = { user, claims: null, isAdmin: false };
+      }
+      if (version === observerVersion.current) {
+        setSession(result);
+        setLoading(false);
+      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      observerVersion.current += 1;
+      unsubscribe();
+    };
   }, []);
 
-  const login = async (email, password) => {
+  async function login(email, password) {
     setAuthError(null);
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const idTokenResult = await userCredential.user.getIdTokenResult(true);
-      const hasAdminClaim = Boolean(idTokenResult.claims?.admin);
-
-      setUser(userCredential.user);
-      setClaims(idTokenResult.claims);
-      setIsAdmin(hasAdminClaim);
-
-      return { user: userCredential.user, isAdmin: hasAdminClaim };
+      const { user } = await signInWithEmailAndPassword(auth, email, password);
+      const result = await getSession(user);
+      if (auth.currentUser === user) {
+        setSession(result);
+        setLoading(false);
+      }
+      return { user, isAdmin: result.isAdmin };
     } catch (error) {
       setAuthError(error.message);
       throw error;
     }
-  };
-
-  const logout = async () => {
-    try {
-      await signOut(auth);
-      setUser(null);
-      setIsAdmin(false);
-      setClaims(null);
-    } catch (error) {
-      console.error('Sign out error:', error);
-      throw error;
-    }
-  };
-
-  const value = {
-    user,
-    isAdmin,
-    claims,
-    loading,
-    authError,
-    login,
-    logout,
-    isFirebaseConfigured,
-  };
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
   }
-  return context;
+
+  async function logout() {
+    await signOut(auth);
+    observerVersion.current += 1;
+    setSession(signedOut);
+    setLoading(false);
+  }
+
+  return (
+    <AuthContext.Provider value={{ ...session, loading, authError, login, logout, isFirebaseConfigured }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }

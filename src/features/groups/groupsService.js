@@ -9,7 +9,7 @@ import {
   startAfter,
   getCountFromServer,
 } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { db } from '../../lib/firestore';
 
 const HOUSEHOLDS_COLLECTION = 'households';
 
@@ -99,7 +99,7 @@ export async function fetchGroupMembers(groupId) {
     }));
   } catch (error) {
     console.error(`Error fetching members for group ${groupId}:`, error);
-    return [];
+    throw error;
   }
 }
 
@@ -117,7 +117,7 @@ export async function fetchGroupExpenses(groupId) {
     }));
   } catch (error) {
     console.error(`Error fetching expenses for group ${groupId}:`, error);
-    return [];
+    throw error;
   }
 }
 
@@ -135,6 +135,6 @@ export async function fetchGroupSettlements(groupId) {
     }));
   } catch (error) {
     console.error(`Error fetching settlements for group ${groupId}:`, error);
-    return [];
+    throw error;
   }
 }

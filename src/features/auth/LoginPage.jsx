@@ -1,244 +1,274 @@
-import React, { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { LazyMotion, domAnimation, m, useReducedMotion } from 'motion/react';
 import * as z from 'zod';
 import {
-  Wallet,
-  Lock,
-  Mail,
   AlertCircle,
   ArrowRight,
-  Loader2,
-  Info,
-  Sun,
-  Moon,
   Eye,
   EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  Moon,
+  ShieldCheck,
+  Sun,
 } from 'lucide-react';
-import { useAuth } from './AuthProvider';
-import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from './useAuth';
+import { useTheme } from '../../context/useTheme';
+import LoginShowcase, { BrandMark } from './LoginShowcase';
+import './login.css';
 
 const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  email: z.email('Enter a valid email address.'),
+  password: z.string().min(6, 'Enter at least 6 characters.'),
 });
+
+const failures = {
+  'auth/invalid-credential': 'The email or password is incorrect.',
+  'auth/wrong-password': 'The email or password is incorrect.',
+  'auth/user-not-found': 'The email or password is incorrect.',
+  'auth/too-many-requests': 'Too many attempts. Try again later.',
+  'auth/network-request-failed': 'Check your connection and try again.',
+};
 
 export default function LoginPage() {
   const { login, isFirebaseConfigured } = useAuth();
   const { isDark, toggleTheme } = useTheme();
-  const [errorMessage, setErrorMessage] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const reduced = useReducedMotion();
+  const [message, setMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
-  const location = useLocation();
-
-  const from = location.state?.from?.pathname || '/dashboard';
+  const { state } = useLocation();
+  const from = state?.from;
+  const pathname = from?.pathname;
+  const destination = typeof pathname === 'string' && pathname.startsWith('/') && !pathname.startsWith('//')
+    ? { pathname, search: from.search, hash: from.hash } : '/dashboard';
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-    },
+    defaultValues: { email: '', password: '' },
   });
 
-  const onSubmit = async (data) => {
+  const ThemeIcon = isDark ? Sun : Moon;
+  const PasswordIcon = showPassword ? EyeOff : Eye;
+
+  async function submit({ email, password }) {
+    if (isSubmitting) return;
+    setMessage('');
     if (!isFirebaseConfigured) {
-      setErrorMessage(
-        'Firebase credentials are not configured yet. Please configure your .env.local file with your Firebase web app keys.'
-      );
+      setMessage('Configure Firebase to sign in, or open the local preview.');
       return;
     }
-
-    setErrorMessage('');
-    setIsSubmitting(true);
-
     try {
-      const result = await login(data.email, data.password);
-      if (!result.isAdmin) {
-        navigate('/unauthorized');
-      } else {
-        navigate(from, { replace: true });
-      }
-    } catch (err) {
-      console.error('Login error:', err);
-      let userFriendlyMsg = 'Failed to sign in. Please check your credentials.';
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
-        userFriendlyMsg = 'Invalid email or password combination.';
-      } else if (err.code === 'auth/user-not-found') {
-        userFriendlyMsg = 'No account found with this email.';
-      } else if (err.code === 'auth/too-many-requests') {
-        userFriendlyMsg = 'Too many failed login attempts. Please try again later.';
-      }
-      setErrorMessage(userFriendlyMsg);
-    } finally {
-      setIsSubmitting(false);
+      const result = await login(email, password);
+      navigate(result.isAdmin ? destination : '/unauthorized', { replace: true });
+    } catch (error) {
+      setMessage(failures[error.code] || 'Unable to sign in. Try again.');
     }
-  };
+  }
+
+  const reveal = (delay = 0) => ({
+    initial: reduced ? false : { opacity: 0, y: 12 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: reduced ? 0 : 0.4, delay: reduced ? 0 : delay, ease: [0.22, 0.7, 0.2, 1] },
+  });
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 transition-colors duration-200 relative">
-      {/* Top Floating Theme Toggle */}
-      <div className="absolute top-5 right-5">
-        <button
-          onClick={toggleTheme}
-          type="button"
-          aria-label="Toggle theme"
-          className="p-2.5 rounded-xl bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 border border-slate-200 dark:border-slate-800 shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer"
-          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        >
-          {isDark ? (
-            <Sun className="w-4 h-4 text-amber-400" />
-          ) : (
-            <Moon className="w-4 h-4 text-slate-700" />
-          )}
-        </button>
-      </div>
+    <LazyMotion features={domAnimation}>
+      <div className="login-shell grid min-h-dvh lg:grid-cols-2">
+        {/* Left split: rich fintech showcase */}
+        <LoginShowcase />
 
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        {/* Brand Icon with Pulsing Ambient Ring */}
-        <div className="relative inline-block mb-4">
-          <div className="absolute inset-0 rounded-2xl bg-emerald-500/20 blur-md animate-pulse" />
-          <div className="relative inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/30">
-            <Wallet className="w-7 h-7" />
-          </div>
-        </div>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Kharcha Paani
-        </h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Admin Portal Authentication
-        </p>
-      </div>
-
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-        <div className="bg-white dark:bg-slate-900 py-8 px-6 sm:px-10 shadow-sm rounded-2xl border border-slate-200/80 dark:border-slate-800/80 transition-colors duration-200">
-          {!isFirebaseConfigured && (
-            <div className="mb-6 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 flex items-start gap-3 text-xs text-amber-800 dark:text-amber-300">
-              <Info className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+        {/* Right split: clean authentication form */}
+        <div className="login-form-panel relative flex min-h-dvh flex-col px-5 py-6 sm:px-10 sm:py-8 lg:px-14 xl:px-20">
+          {/* Top bar: mobile brand mark + theme toggle */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 lg:invisible lg:pointer-events-none">
+              <BrandMark size={34} />
               <div>
-                <p className="font-semibold text-amber-900 dark:text-amber-200">Setup Mode Active</p>
-                <p className="mt-0.5 text-amber-700 dark:text-amber-400">
-                  Firebase web keys are pending in{' '}
-                  <code className="font-mono bg-amber-100/80 dark:bg-amber-900/40 px-1 py-0.5 rounded">
-                    .env.local
-                  </code>
-                  .
-                </p>
+                <p className="login-heading text-sm leading-tight font-semibold">Kharcha Paani</p>
+                <p className="text-[11px] leading-tight text-[var(--login-text-muted)]">Admin Console</p>
               </div>
-            </div>
-          )}
-
-          {errorMessage && (
-            <div className="mb-6 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/50 flex items-center gap-3 text-xs font-medium text-rose-700 dark:text-rose-300">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-500 dark:text-rose-400" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                Admin Email
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
-                  <Mail className="w-4 h-4" />
-                </div>
-                <input
-                  type="email"
-                  {...register('email')}
-                  placeholder="admin@kharchapaani.com"
-                  className={`block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all ${
-                    errors.email
-                      ? 'border-rose-300 dark:border-rose-800'
-                      : 'border-slate-200 dark:border-slate-700'
-                  }`}
-                />
-              </div>
-              {errors.email && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.email.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  {...register('password')}
-                  placeholder="••••••••••••"
-                  className={`block w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all ${
-                    errors.password
-                      ? 'border-rose-300 dark:border-rose-800'
-                      : 'border-slate-200 dark:border-slate-700'
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors cursor-pointer"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  title={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-              {errors.password && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.password.message}</p>
-              )}
             </div>
 
             <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:opacity-60 transition-all shadow-sm shadow-emerald-600/20 active:scale-[0.98] cursor-pointer mt-2"
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="login-theme-btn grid size-10 shrink-0 place-items-center rounded-xl"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying...</span>
-                </>
-              ) : (
-                <>
-                  <span>Sign In as Admin</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
+              <ThemeIcon size={18} strokeWidth={1.8} aria-hidden="true" />
             </button>
-          </form>
+          </div>
 
-          {!isFirebaseConfigured && (
-            <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 text-center">
-              <button
-                type="button"
-                onClick={() => navigate('/dashboard')}
-                className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+          {/* Centered form container */}
+          <main className="mx-auto my-auto flex w-full max-w-[400px] flex-col py-10">
+            <m.div {...reveal(0.05)}>
+              <h1 className="login-heading text-[30px] leading-[1.15] font-semibold sm:text-[34px]">
+                Welcome back.
+              </h1>
+              <p className="mt-2.5 text-[15px] leading-relaxed text-[var(--login-text-secondary)]">
+                Sign in to your admin workspace.
+              </p>
+            </m.div>
+
+            {!isFirebaseConfigured && (
+              <m.div
+                {...reveal(0.1)}
+                className="mt-6 rounded-xl border border-info-foreground/15 bg-info px-4 py-3 text-sm text-info-foreground"
               >
-                Preview Admin Dashboard Layout &rarr;
-              </button>
-            </div>
-          )}
-        </div>
+                <p>Firebase is unconfigured in this preview.</p>
+                <Link
+                  to="/dashboard"
+                  className="mt-1.5 inline-flex items-center gap-1 font-semibold underline underline-offset-4 hover:opacity-85"
+                >
+                  Open local preview
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </m.div>
+            )}
 
-        <p className="mt-6 text-center text-xs text-slate-400 dark:text-slate-500">
-          Kharcha Paani Mobile App Administration &copy; {new Date().getFullYear()}
-        </p>
+            {message && (
+              <m.div
+                initial={reduced ? false : { opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                role="alert"
+                aria-live="assertive"
+                className="mt-6 flex items-start gap-2.5 rounded-xl border border-error-foreground/20 bg-error px-3.5 py-3 text-sm text-error-foreground"
+              >
+                <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <p className="leading-snug">{message}</p>
+              </m.div>
+            )}
+
+            <m.form
+              {...reveal(0.14)}
+              className="mt-8 space-y-5"
+              noValidate
+              onSubmit={handleSubmit(submit)}
+            >
+              <div>
+                <label
+                  htmlFor="admin-email"
+                  className="mb-2 block text-[13px] font-medium text-[var(--login-text)]"
+                >
+                  Email address
+                </label>
+                <div className="relative">
+                  <Mail
+                    size={16}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--login-text-muted)]"
+                  />
+                  <input
+                    id="admin-email"
+                    type="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="admin@kharchapaani.app"
+                    disabled={isSubmitting}
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'email-error' : undefined}
+                    className="login-input h-12 w-full rounded-xl pr-4 pl-10 text-sm disabled:opacity-60"
+                    {...register('email')}
+                  />
+                </div>
+                {errors.email && (
+                  <p id="email-error" className="mt-1.5 text-[13px] text-error-foreground">
+                    {errors.email.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-password"
+                  className="mb-2 block text-[13px] font-medium text-[var(--login-text)]"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock
+                    size={16}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--login-text-muted)]"
+                  />
+                  <input
+                    id="admin-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    disabled={isSubmitting}
+                    aria-invalid={Boolean(errors.password)}
+                    aria-describedby={errors.password ? 'password-error' : undefined}
+                    className="login-input h-12 w-full rounded-xl pr-12 pl-10 text-sm disabled:opacity-60"
+                    {...register('password')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((previous) => !previous)}
+                    disabled={isSubmitting}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-controls="admin-password"
+                    aria-pressed={showPassword}
+                    className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-[var(--login-text-muted)] transition-colors hover:text-[var(--login-text)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--login-input-focus)] disabled:opacity-50"
+                  >
+                    <PasswordIcon size={17} strokeWidth={1.8} aria-hidden="true" />
+                  </button>
+                </div>
+                {errors.password && (
+                  <p id="password-error" className="mt-1.5 text-[13px] text-error-foreground">
+                    {errors.password.message}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="login-submit-btn mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={17} className="motion-safe:animate-spin" aria-hidden="true" />
+                    Signing in…
+                  </>
+                ) : (
+                  <>
+                    Sign in
+                    <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </m.form>
+
+            {/* Authorized administrators only notice */}
+            <m.div
+              {...reveal(0.22)}
+              className="login-notice mt-7 flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-[12.5px] leading-relaxed"
+            >
+              <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[var(--login-accent)]" aria-hidden="true" />
+              <p>
+                <span className="font-semibold text-[var(--login-text)]">Authorized administrators only.</span>{' '}
+                Access requires a verified administrator claim.
+              </p>
+            </m.div>
+          </main>
+
+          {/* Subtle bottom line */}
+          <p className="text-center text-xs text-[var(--login-text-muted)] lg:text-left">
+            Kharcha Paani · Administrative Console
+          </p>
+        </div>
       </div>
-    </div>
+    </LazyMotion>
   );
 }

@@ -1,4 +1,3 @@
-import React from 'react';
 import { RouterProvider } from 'react-router-dom';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { ThemeProvider } from '../context/ThemeContext';

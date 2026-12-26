@@ -10,7 +10,7 @@ import {
   where,
   getCountFromServer,
 } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { db } from '../../lib/firestore';
 
 const USERS_COLLECTION = 'users';
 const HOUSEHOLDS_COLLECTION = 'households';
@@ -106,6 +106,6 @@ export async function fetchUserHouseholds(userId) {
     }));
   } catch (error) {
     console.error(`Error fetching households for user ${userId}:`, error);
-    return [];
+    throw error;
   }
 }

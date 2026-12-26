@@ -9,8 +9,9 @@ import {
   startAfter,
   getCountFromServer,
 } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { db } from '../../lib/firestore';
 import { fetchGroupById } from '../groups/groupsService';
+import { timestampValue } from '../../utils/formatters';
 
 /**
  * Fetch all expenses across all households using collectionGroup('expenses').
@@ -18,6 +19,7 @@ import { fetchGroupById } from '../groups/groupsService';
 export async function fetchAllExpenses({ pageSize = 20, cursor = null } = {}) {
   try {
     let snapshot;
+    let limited = false;
     try {
       let q = query(
         collectionGroup(db, 'expenses'),
@@ -35,52 +37,30 @@ export async function fetchAllExpenses({ pageSize = 20, cursor = null } = {}) {
       }
       snapshot = await getDocs(q);
     } catch (indexError) {
+      if (indexError.code !== 'failed-precondition') throw indexError;
+      limited = true;
       console.warn('collectionGroup orderBy index pending, falling back to direct query:', indexError.message);
       // Fallback: fetch without server-side ordering so it works immediately without manual index
       const simpleQ = query(collectionGroup(db, 'expenses'), limit(50));
       snapshot = await getDocs(simpleQ);
     }
 
-    const expenses = [];
-
-    // Group document lookups cache to avoid redundant reads
-    const householdCache = {};
-
-    for (const d of snapshot.docs) {
-      const data = d.data();
-      const householdId = d.ref.parent.parent ? d.ref.parent.parent.id : null;
-      let groupName = 'Unknown Household';
-
-      if (householdId) {
-        if (!householdCache[householdId]) {
-          const hh = await fetchGroupById(householdId).catch(() => null);
-          householdCache[householdId] = hh ? hh.name : householdId;
-        }
-        groupName = householdCache[householdId];
+    const householdCache = new Map();
+    const expenses = await Promise.all(snapshot.docs.map(async (record) => {
+      const householdId = record.ref.parent.parent?.id ?? null;
+      if (householdId && !householdCache.has(householdId)) {
+        householdCache.set(householdId, fetchGroupById(householdId).catch(() => null));
       }
-
-      expenses.push({
-        id: d.id,
-        householdId,
-        groupName,
-        ...data,
-        _rawDoc: d,
-      });
-    }
-
-    expenses.sort((a, b) => {
-      const timeA = a.createdAt?.seconds || a.date?.seconds || 0;
-      const timeB = b.createdAt?.seconds || b.date?.seconds || 0;
-      return timeB - timeA;
-    });
-
-
-    const lastVisible = snapshot.docs[snapshot.docs.length - 1] || null;
+      const group = await householdCache.get(householdId);
+      return { ...record.data(), id: record.id, householdId, groupName: group?.name || householdId || 'Unknown household', _rawDoc: record };
+    }));
+    expenses.sort((a, b) => timestampValue(b.createdAt || b.date) - timestampValue(a.createdAt || a.date));
 
     return {
       expenses,
-      lastVisible,
-      hasMore: snapshot.docs.length === pageSize,
+      lastVisible: limited ? null : snapshot.docs.at(-1) ?? null,
+      hasMore: !limited && snapshot.docs.length === pageSize,
+      limited,
     };
   } catch (error) {
     console.error('Error fetching expenses with collectionGroup:', error);

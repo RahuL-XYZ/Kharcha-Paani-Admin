@@ -1,6 +1,5 @@
-import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from './AuthProvider';
+import { useAuth } from './useAuth';
 import LoadingState from '../../components/LoadingState';
 
 export default function ProtectedRoute({ children }) {
@@ -9,7 +8,7 @@ export default function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="grid min-h-screen place-items-center bg-background p-4">
         <LoadingState message="Verifying administrative credentials..." />
       </div>
     );

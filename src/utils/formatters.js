@@ -60,3 +60,10 @@ export function formatDateShort(timestamp) {
     year: 'numeric',
   }).format(date);
 }
+
+export function timestampValue(value) {
+  if (value == null) return 0;
+  if (typeof value.toMillis === 'function') return value.toMillis();
+  if (typeof value.seconds === 'number') return value.seconds * 1000;
+  return new Date(value).getTime() || 0;
+}
