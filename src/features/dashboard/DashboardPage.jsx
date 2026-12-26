@@ -1,297 +1,165 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  Users,
-  UsersRound,
-  Receipt,
-  IndianRupee,
-  TrendingUp,
-  Clock,
-  ArrowRight,
-} from 'lucide-react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from 'recharts';
-import StatCard from '../../components/StatCard';
-import LoadingState from '../../components/LoadingState';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { m, useReducedMotion } from 'motion/react';
+import { ChartNoAxesCombined, CircleDollarSign, Clock3, House, Receipt, RefreshCw, UsersRound } from 'lucide-react';
+import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import StatCard from '../../components/StatCard';
+import Button from '../../components/ui/Button';
+import NumberTicker from '../../components/ui/NumberTicker';
+import Skeleton from '../../components/ui/Skeleton';
+import { useAuth } from '../auth/useAuth';
 import { fetchDashboardSummary } from './dashboardService';
-import { formatCurrency, formatDateShort } from '../../utils/formatters';
-import { useTheme } from '../../context/ThemeContext';
+import { summarizeExpenses } from './expenseAnalytics';
+import { formatCurrency, formatDate } from '../../utils/formatters';
+import DashboardActivity from './DashboardActivity';
+import DateRangeControl from './DateRangeControl';
+import LedgerArtwork from './LedgerArtwork';
+import './dashboard.css';
+
+const ExpenseChartGrid = lazy(() => import('./ExpenseCharts'));
+
+const emptyDates = { start: '', end: '' };
+const entrance = {
+  hidden: { opacity: .25, y: 9 },
+  shown: { opacity: 1, y: 0, transition: { duration: .35, ease: [.22, .7, .2, 1] } },
+};
+
+function ExpenseVolume({ sample, metrics, timeFiltered, loading }) {
+  return (
+    <m.article className="hero-expenses" variants={entrance} aria-labelledby="volume-heading">
+      <LedgerArtwork />
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-[#89edbd]/24 bg-[#89edbd]/10 text-[#a1ffce]">
+          <CircleDollarSign size={19} strokeWidth={1.7} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 id="volume-heading" className="text-[13px] font-semibold">Sampled expense volume</h2>
+          <p className="hero-scope text-[11px]">{sample?.ordered === false ? 'Limited Firestore sample' : 'Expense sample'}</p>
+        </div>
+      </div>
+      <div className="mt-2 w-full">
+        {loading ? <Skeleton className="my-1 h-9 w-44 max-w-full bg-white/10" /> : (
+          <p className="hero-value leading-[1.12] font-semibold wrap-break-word tracking-[-.065em] tabular-nums">
+            {metrics ? (timeFiltered && metrics.count === 0 ? '—' : <NumberTicker value={metrics.volume} format={formatCurrency} />) : <span className="text-[23px] tracking-[-.04em]">Unavailable</span>}
+          </p>
+        )}
+        <p className="hero-scope mt-1.5 text-xs font-medium">
+          {metrics ? metrics.count + ' of ' + sample.records.length + ' sampled expenses' : 'Available when expense records load'}
+        </p>
+      </div>
+    </m.article>
+  );
+}
+
+function ChartPlaceholder({ loading, preview, title }) {
+  return (
+    <div className="analytics-grid">
+      <div className="dash-surface p-4 sm:p-5">
+        {loading ? <div className="space-y-4"><Skeleton className="h-4 w-36" /><Skeleton className="h-56 w-full" /><Skeleton className="h-3 w-32" /></div> : (
+          <EmptyState icon={ChartNoAxesCombined} title={title} description={preview ? 'Connect Firebase to see the expense analytics.' : undefined} />
+        )}
+      </div>
+      {loading && <div className="dash-surface space-y-5 p-4 sm:p-5"><Skeleton className="h-4 w-32" /><Skeleton className="mx-auto size-32 rounded-full" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /></div>}
+    </div>
+  );
+}
 
 export default function DashboardPage() {
-  const [data, setData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const navigate = useNavigate();
-  const { isDark } = useTheme();
-
-  const loadData = async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const summary = await fetchDashboardSummary();
-      setData(summary);
-    } catch (err) {
-      console.error('Failed to load dashboard metrics:', err);
-      setError(err.message || 'Failed to connect to Firestore.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { isFirebaseConfigured } = useAuth();
+  const reduced = useReducedMotion();
+  const [revision, setRevision] = useState(0);
+  const [snapshot, setSnapshot] = useState(null);
+  const [dates, setDates] = useState(emptyDates);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (!isFirebaseConfigured) return;
+    let current = true;
+    fetchDashboardSummary()
+      .then((data) => { if (current) setSnapshot({ revision, data }); })
+      .catch(() => { if (current) setSnapshot({ revision, data: null }); });
+    return () => { current = false; };
+  }, [isFirebaseConfigured, revision]);
 
-  if (isLoading) {
-    return (
-      <div className="py-20">
-        <LoadingState message="Fetching live metrics from Firestore..." />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="py-12">
-        <ErrorState
-          title="Could Not Load Dashboard"
-          message={error}
-          onRetry={loadData}
-        />
-      </div>
-    );
-  }
+  const data = snapshot?.data;
+  const sample = data?.sample;
+  const busy = isFirebaseConfigured && snapshot?.revision !== revision;
+  const initialLoading = busy && !snapshot;
+  const metrics = useMemo(() => sample ? summarizeExpenses(sample.records, dates.start, dates.end) : null, [sample, dates]);
+  const timeFiltered = Boolean(dates.start || dates.end);
+  const retry = () => setRevision((value) => value + 1);
+  const canShowCharts = metrics?.count > 0;
+  const countCards = [
+    { title: 'Registered users', value: data?.usersCount, icon: UsersRound, tone: 'var(--chart-1)' },
+    { title: 'Total households', value: data?.groupsCount, icon: House, tone: 'var(--chart-2)' },
+    { title: 'Recorded expenses', value: data?.expensesCount, icon: Receipt, tone: 'var(--chart-3)' },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Top Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Total Registered Users"
-          value={data?.totalUsers ?? '0'}
-          subtitle="Mobile application accounts"
-          icon={Users}
-        />
-        <StatCard
-          title="Active Households"
-          value={data?.totalGroups ?? '0'}
-          subtitle="Shared expense pools"
-          icon={UsersRound}
-        />
-        <StatCard
-          title="Total Expenses"
-          value={data?.totalExpenses ?? '0'}
-          subtitle="Audited transactions"
-          icon={Receipt}
-        />
-        <StatCard
-          title="Recorded Volume"
-          value={formatCurrency(data?.totalRecordedVolume || 0)}
-          subtitle="Recent transactions total"
-          icon={IndianRupee}
-        />
-      </div>
-
-      {/* Main Section: Trend Chart & Quick Feeds */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Trend Chart */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-6 shadow-xs flex flex-col justify-between transition-colors duration-200">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Recent Expense Trends
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Timeline of recorded expenditures
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/60 dark:border-emerald-800/60 px-2.5 py-1 rounded-xl font-semibold shadow-2xs">
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span>Live Firestore Data</span>
-            </div>
-          </div>
-
-          <div className="h-72 w-full pt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={data?.trendData || []}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="expenseGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={isDark ? 0.4 : 0.25} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke={isDark ? '#1e293b' : '#f1f5f9'}
-                />
-                <XAxis
-                  dataKey="date"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }}
-                  tickFormatter={(val) => `₹${val}`}
-                />
-                <Tooltip
-                  formatter={(value) => [
-                    `₹${Number(value).toLocaleString('en-IN')}`,
-                    'Amount',
-                  ]}
-                  contentStyle={{
-                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
-                    color: isDark ? '#f1f5f9' : '#0f172a',
-                    borderRadius: '12px',
-                    border: isDark ? '1px solid #334155' : '1px solid #e2e8f0',
-                    boxShadow: '0 4px 12px -2px rgba(0, 0, 0, 0.15)',
-                    fontSize: '12px',
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="amount"
-                  stroke="#10b981"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#expenseGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+    <div className="dashboard-v2 space-y-5 sm:space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div>
+          <h1 className="text-[clamp(1.8rem,5vw,2.375rem)] leading-[1.06] font-semibold tracking-[-.065em]">Financial overview</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Monitor recorded expenses, households and registrations.</p>
         </div>
+        {isFirebaseConfigured && <div className="flex flex-wrap items-center gap-2.5">
+          {data?.fetchedAt && (
+            <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock3 size={14} aria-hidden="true" /> Updated {formatDate(data.fetchedAt)}
+            </p>
+          )}
+          <Button className="min-h-9 gap-1.5 border-border px-2.5 text-xs shadow-sm" onClick={retry} disabled={busy}>
+            <RefreshCw size={14} aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : ''} />{busy ? 'Refreshing…' : 'Refresh'}
+          </Button>
+        </div>}
+      </header>
+      {busy && <p className="sr-only" role="status">Loading dashboard records</p>}
+      {isFirebaseConfigured && !busy && !data?.fetchedAt && <ErrorState title="Dashboard unavailable" message="No dashboard records could be fetched." onRetry={retry} />}
+      <m.div
+        className="dash-grid" role="group" aria-label="Dashboard metrics"
+        initial={reduced ? false : 'hidden'} animate="shown"
+        variants={{ shown: { transition: { staggerChildren: reduced ? 0 : .05 } } }}
+      >
+        <ExpenseVolume sample={sample} metrics={metrics} timeFiltered={timeFiltered} loading={initialLoading} />
+        <m.div className="dash-metrics" variants={{ shown: { transition: { staggerChildren: reduced ? 0 : .05 } } }}>
+          {countCards.map((metric) => <StatCard key={metric.title} {...metric} loading={initialLoading} variants={entrance} />)}
+        </m.div>
+      </m.div>
 
-        {/* Right Col: Recent Users List */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-6 shadow-xs flex flex-col transition-colors duration-200">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Recent Users
-            </h3>
-            <button
-              onClick={() => navigate('/users')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              View all <ArrowRight className="w-3 h-3" />
-            </button>
-          </div>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80 flex-1">
-            {!data?.recentUsers || data.recentUsers.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500 py-6 text-center">
-                No recent users found.
+      <section className="space-y-3" aria-labelledby="expense-analytics">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h2 id="expense-analytics" className="text-[20px] leading-tight font-semibold tracking-[-.05em]">Expense analytics</h2>
+            {sample && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {sample.ordered ? 'Latest ' : 'Limited sample · '}{sample.records.length} {sample.records.length === 1 ? 'expense' : 'expenses'}
+                {sample.records.length !== 0 && ' · Date filters apply to this sample'}
               </p>
-            ) : (
-              data.recentUsers.map((u) => (
-                <div
-                  key={u.id}
-                  onClick={() => navigate(`/users/${u.id}`)}
-                  className="py-3 flex items-center justify-between cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/50 rounded-xl px-2.5 -mx-2.5 transition-all duration-150 active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center font-bold text-xs border border-slate-200 dark:border-slate-700">
-                      {u.name ? u.name.charAt(0).toUpperCase() : 'U'}
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                        {u.name || 'Anonymous User'}
-                      </p>
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[130px]">
-                        {u.email || u.id}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                    {formatDateShort(u.createdAt)}
-                  </span>
-                </div>
-              ))
             )}
           </div>
+          {sample && <DateRangeControl value={dates} onChange={setDates} />}
         </div>
-      </div>
-
-      {/* Recent Households / Groups Table Section */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-6 shadow-xs transition-colors duration-200">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Recently Created Households
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Active group expense accounts
+        {canShowCharts ? (
+          <>
+            <Suspense fallback={<ChartPlaceholder loading />}>
+              <ExpenseChartGrid months={metrics.months} categories={metrics.categories} />
+            </Suspense>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Months without observations may fall outside the sample.
+              {metrics.undated > 0 && ' ' + metrics.undated + ' without a valid expense date are excluded from the trend and date filters.'}
             </p>
-          </div>
-          <button
-            onClick={() => navigate('/groups')}
-            className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
-          >
-            Manage Households <ArrowRight className="w-3 h-3" />
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 uppercase font-semibold text-[10px]">
-                <th className="py-2.5">Household Name</th>
-                <th className="py-2.5">Category</th>
-                <th className="py-2.5">Invite Code</th>
-                <th className="py-2.5">Members</th>
-                <th className="py-2.5">Created Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {!data?.recentGroups || data.recentGroups.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-6 text-center text-slate-400 dark:text-slate-500">
-                    No households found.
-                  </td>
-                </tr>
-              ) : (
-                data.recentGroups.map((g) => (
-                  <tr
-                    key={g.id}
-                    onClick={() => navigate(`/groups/${g.id}`)}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 cursor-pointer transition-colors"
-                  >
-                    <td className="py-3 font-semibold text-slate-900 dark:text-slate-100">
-                      {g.name || 'Unnamed'}
-                    </td>
-                    <td className="py-3 capitalize text-slate-500 dark:text-slate-400">
-                      {g.category || 'General'}
-                    </td>
-                    <td className="py-3">
-                      <code className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md font-mono font-semibold text-[11px] border border-slate-200/60 dark:border-slate-700/60">
-                        {g.inviteCode || '—'}
-                      </code>
-                    </td>
-                    <td className="py-3 font-medium text-slate-600 dark:text-slate-400">
-                      {g.memberIds?.length || g.memberCount || 1} member(s)
-                    </td>
-                    <td className="py-3 text-slate-400 dark:text-slate-500">
-                      {formatDateShort(g.createdAt)}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+          </>
+        ) : initialLoading ? <ChartPlaceholder loading /> : sample ? (
+          <ChartPlaceholder title={timeFiltered ? 'No expenses match these dates' : 'No sampled expenses'} />
+        ) : isFirebaseConfigured && data?.fetchedAt ? (
+          <ErrorState title="Expense analytics unavailable" message="The expense sample could not be loaded." onRetry={retry} />
+        ) : !isFirebaseConfigured && <ChartPlaceholder preview title="Expense analytics unavailable" />}
+      </section>
+      {data?.fetchedAt && (
+        <section className="space-y-3" aria-labelledby="dashboard-activity">
+          <h2 id="dashboard-activity" className="text-[20px] font-semibold tracking-[-.05em]">Recent activity</h2>
+          <DashboardActivity sample={sample} groups={data.recentGroups} users={data.recentUsers} retry={retry} />
+        </section>
+      )}
     </div>
   );
 }

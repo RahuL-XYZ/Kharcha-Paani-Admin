@@ -1,0 +1,152 @@
+.dashboard-v2 {
+  container: dashboard / inline-size;
+  --panel-shadow: 0 2px 3px rgb(23 32 50 / 3%), 0 12px 30px -22px rgb(23 32 50 / 18%);
+  --metric-edge: color-mix(in srgb, var(--border) 75%, var(--card));
+}
+
+.dark .dashboard-v2 {
+  --panel-shadow: 0 2px 3px rgb(0 0 0 / 12%), 0 12px 30px -20px rgb(0 0 0 / 56%);
+  --metric-edge: var(--border);
+}
+
+.dash-grid,
+.analytics-grid,
+.activity-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.dash-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+
+.dash-surface {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--card);
+  box-shadow: var(--panel-shadow);
+}
+
+.dash-metric {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px;
+  min-height: 134px;
+  transition: border-color 180ms ease, box-shadow 200ms ease;
+}
+
+.dash-metric:hover {
+  border-color: color-mix(in srgb, var(--chart-1) 34%, var(--border));
+  box-shadow: var(--panel-shadow), 0 2px 14px -9px var(--chart-1);
+}
+
+.dash-metric::after {
+  position: absolute;
+  z-index: -1;
+  content: "";
+  width: 104px;
+  height: 104px;
+  inset: -44px -34px auto auto;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle at 50% 50%, transparent 0 8px, color-mix(in srgb, var(--metric-edge) 65%, transparent) 9px 10px);
+  pointer-events: none;
+}
+
+.metric-icon,
+.category-icon {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--tone) 20%, transparent);
+  background: color-mix(in srgb, var(--tone) 10%, var(--card));
+  color: var(--tone);
+}
+
+.metric-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+
+.hero-expenses {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 176px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  border: 1px solid #2b4940;
+  border-radius: 15px;
+  padding: 17px 18px;
+  background: radial-gradient(ellipse at 91% 7%, #214a3d 0, transparent 68%), #141e1c;
+  color: #f4faf6;
+  box-shadow: 0 10px 32px -20px #0b3929;
+  transition: border-color 180ms ease, box-shadow 200ms ease;
+}
+
+.hero-expenses:hover {
+  border-color: #477563;
+  box-shadow: 0 14px 34px -22px #187456;
+}
+
+.hero-expenses::before {
+  position: absolute;
+  z-index: -2;
+  content: "";
+  inset: 0;
+  background-image: linear-gradient(to right, #70c4a210 1px, transparent 1px), linear-gradient(to bottom, #70c4a210 1px, transparent 1px);
+  background-size: 23px 23px;
+  mask-image: linear-gradient(to right, transparent 5%, black);
+  pointer-events: none;
+}
+
+.ledger-art {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: 58%;
+  min-width: 156px;
+  height: 110%;
+  right: -7%;
+  bottom: -6%;
+  opacity: .7;
+}
+
+.hero-scope { color: #b6d8c9; }
+.hero-value { font-size: clamp(1.8rem, 6.8cqw, 2.65rem); }
+.chart-area { height: 238px; min-width: 0; }
+.chart-tooltip { border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 10px 12px; box-shadow: var(--overlay-shadow); }
+.chart-tooltip small { display: block; color: var(--muted-foreground); font-size: 11px; }
+.chart-tooltip strong { display: block; color: var(--foreground); font-size: 14px; font-variant-numeric: tabular-nums; }
+.recharts-wrapper:focus-visible { border-radius: 6px; }
+.donut-legend-button:hover, .donut-legend-button:focus-visible { background: var(--muted); }
+
+@container dashboard (min-width: 515px) {
+  .dash-grid, .analytics-grid, .activity-grid, .dash-metrics { gap: 14px; }
+  .dash-metric { min-height: 161px; padding: 16px; }
+  .hero-expenses { min-height: 188px; padding: 20px 22px; }
+  .metric-icon { width: 38px; height: 38px; }
+}
+
+@container dashboard (min-width: 690px) {
+  .analytics-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+}
+
+@container dashboard (min-width: 766px) {
+  .activity-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+}
+
+@container dashboard (min-width: 935px) {
+  .dash-grid { grid-template-columns: minmax(0, 1.95fr) minmax(0, 3fr); }
+  .dash-metric { min-height: 0; }
+  .ledger-art { opacity: .82; }
+}

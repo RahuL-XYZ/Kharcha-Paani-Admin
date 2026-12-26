@@ -1,55 +1,44 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ShieldAlert, ArrowLeft, LogOut } from 'lucide-react';
-import { useAuth } from './AuthProvider';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, LogOut, ShieldAlert } from 'lucide-react';
+import Button from '../../components/ui/Button';
+import ErrorState from '../../components/ErrorState';
+import { useAuth } from './useAuth';
 
 export default function UnauthorizedPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
 
-  const handleSignOut = async () => {
-    await logout();
-    navigate('/login');
-  };
+  async function signOut() {
+    setBusy(true);
+    setError(false);
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
-        <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto mb-5">
-          <ShieldAlert className="w-7 h-7" />
-        </div>
-
-        <h1 className="text-xl font-bold text-slate-900 mb-2">
-          Administrator Access Required
-        </h1>
-        <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-          You are signed in as <strong className="text-slate-900">{user?.email || 'an authenticated user'}</strong>, but this account does not possess the required <code className="px-1.5 py-0.5 rounded bg-slate-100 text-xs font-mono text-slate-800">admin: true</code> custom claim.
+    <main className="grid min-h-screen place-items-center px-4 py-8">
+      <section className="panel w-full max-w-md p-5 sm:p-7">
+        <span className="grid size-10 place-items-center rounded-lg bg-warning text-warning-foreground"><ShieldAlert size={21} aria-hidden="true" /></span>
+        <h1 className="page-title mt-4">Administrator access required</h1>
+        <p className="mt-2 wrap-break-word text-sm leading-6 text-secondary-foreground">
+          {user?.email ? <>Your account <strong>{user.email}</strong> requires administrator access.</> : 'This page requires an administrator account.'}
         </p>
-
-        <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/80 text-xs text-slate-500 mb-6 text-left space-y-1">
-          <p className="font-semibold text-slate-700">How to get access:</p>
-          <p>Administrator privileges must be assigned through a secure server-side process using the Firebase Admin SDK or Cloud Functions.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Contact your administrator to request access.</p>
+        {error && <ErrorState className="mt-4" title="Sign-out failed" message="Try signing out again." />}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Link to="/login" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-input px-3 text-sm font-semibold hover:bg-muted"><ArrowLeft size={16} aria-hidden="true" />Back to sign in</Link>
+          <Button variant="quiet" onClick={signOut} disabled={busy}><LogOut size={16} aria-hidden="true" />{busy ? 'Signing out…' : 'Sign out'}</Button>
         </div>
-
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <button
-            onClick={() => navigate('/login')}
-            type="button"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Login
-          </button>
-          <button
-            onClick={handleSignOut}
-            type="button"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-sm font-medium text-white transition-colors shadow-xs"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign Out
-          </button>
-        </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
